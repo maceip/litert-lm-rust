@@ -677,6 +677,12 @@ unsafe extern "C" {
     ) -> LiteRtLmStatusCode;
 }
 unsafe extern "C" {
+    pub fn litert_lm_benchmark_info_get_init_to_first_token_time_in_second(
+        benchmark_info: *const LiteRtLmBenchmarkInfo,
+        out_seconds: *mut f64,
+    ) -> LiteRtLmStatusCode;
+}
+unsafe extern "C" {
     pub fn litert_lm_benchmark_info_get_num_prefill_turns(
         benchmark_info: *const LiteRtLmBenchmarkInfo,
         out_num_turns: *mut usize,
