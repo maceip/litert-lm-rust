@@ -751,6 +751,12 @@ unsafe extern "C" {
         out_error: *mut *const ::std::os::raw::c_char,
     ) -> LiteRtLmStatusCode;
 }
+unsafe extern "C" {
+    pub fn litert_lm_stream_chunk_get_status_code(
+        chunk: *const LiteRtLmStreamChunk,
+        out_status: *mut LiteRtLmStatusCode,
+    ) -> LiteRtLmStatusCode;
+}
 pub type LiteRtLmStreamCallback = ::std::option::Option<
     unsafe extern "C" fn(
         callback_data: *mut ::std::os::raw::c_void,
