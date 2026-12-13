@@ -1057,6 +1057,12 @@ unsafe extern "C" {
     ) -> LiteRtLmStatusCode;
 }
 unsafe extern "C" {
+    pub fn litert_lm_conversation_optional_args_set_has_pending_message(
+        optional_args: *mut LiteRtLmConversationOptionalArgs,
+        has_pending_message: bool,
+    ) -> LiteRtLmStatusCode;
+}
+unsafe extern "C" {
     pub fn litert_lm_conversation_create(
         engine: *mut LiteRtLmEngine,
         config: *mut LiteRtLmConversationConfig,
