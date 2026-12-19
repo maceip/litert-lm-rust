@@ -47,7 +47,7 @@
 //
 // Added in version 1.0.0.
 #define LITERT_LM_C_API_VERSION_MAJOR 1
-#define LITERT_LM_C_API_VERSION_MINOR 2
+#define LITERT_LM_C_API_VERSION_MINOR 3
 #define LITERT_LM_C_API_VERSION_PATCH 0
 
 #ifdef __cplusplus
@@ -218,7 +218,9 @@ typedef struct LiteRtLmSessionConfig LiteRtLmSessionConfig;
 // Added in version 0.1.0.
 typedef enum {
   // Default fallback/unspecified: uses the model metadata's default sampler
-  // parameters when present, or greedy decoding otherwise.
+  // parameters when present, or greedy decoding otherwise. Fields set on the
+  // sampler parameters override the model's defaults (see
+  // `litert_lm_sampler_params_create`).
   kLiteRtLmSamplerTypeUnspecified = 0,
   // Probabilistically pick among the top `top_k` tokens (`top_k >= 1`) scaled
   // by `temperature` (`>= 0`, where `0` selects argmax). `top_p` is ignored.
@@ -257,13 +259,24 @@ typedef struct LiteRtLmSamplerParams LiteRtLmSamplerParams;
 
 // Creates LiteRT LM Sampler Parameters with a specific sampler type.
 //
-// Numeric fields are zero-initialized (`top_k = 0`, `top_p = 0.0f`,
-// `temperature = 0.0f`, `seed = 0`). Before creating a session or conversation:
-// - `kLiteRtLmSamplerTypeGreedy` and `kLiteRtLmSamplerTypeUnspecified` are
-//   valid as-is.
-// - `kLiteRtLmSamplerTypeTopK` requires `top_k >= 1` via
-//   `litert_lm_sampler_params_set_top_k` (and optional `temperature >= 0`,
-//   `seed`).
+// `top_k`, `top_p`, `temperature`, and `seed` start unset. When the parameters
+// are applied to a session or conversation, `kLiteRtLmSamplerTypeUnspecified`
+// keeps the model's default sampler type, and every field that is not set
+// keeps the model's default value (from the model metadata); each field set
+// with a `litert_lm_sampler_params_set_*` function overrides only itself. For
+// example, `kLiteRtLmSamplerTypeUnspecified` with only `temperature = 0.8f`
+// selects the model's default sampler with temperature 0.8 (a top-k or greedy
+// default sampler is applied as the equivalent top-p sampler, so that
+// `top_k`, `top_p`, and `temperature` take effect). Without model metadata,
+// unset fields read as zero.
+//
+// After the model's defaults are applied:
+// - `kLiteRtLmSamplerTypeGreedy` is always valid (ignores `top_k`, `top_p`,
+//   and `temperature`).
+// - `kLiteRtLmSamplerTypeUnspecified` validates any explicitly set `top_k`
+//   (`>= 1`), `top_p` (in `[0, 1]`), and `temperature` (finite and `>= 0`).
+// - `kLiteRtLmSamplerTypeTopK` requires `top_k >= 1` (and optional
+//   `temperature >= 0`, `seed`).
 // - `kLiteRtLmSamplerTypeTopP` requires `top_k >= 1`, `top_p` in `[0, 1]`, and
 //   finite `temperature >= 0`.
 //
@@ -278,6 +291,9 @@ typedef struct LiteRtLmSamplerParams LiteRtLmSamplerParams;
 // Added in version 0.1.0.
 // Changed in version 1.0.0: returns a status code; the parameters are returned
 // through out_params.
+// Changed in version 1.2.0: fields start unset and keep the model's defaults
+// instead of being zero-initialized, and `kLiteRtLmSamplerTypeUnspecified`
+// with fields set applies them on top of the model's default sampler.
 LITERT_LM_C_API_EXPORT
 LiteRtLmStatusCode litert_lm_sampler_params_create(
     LiteRtLmSamplerType type, LiteRtLmSamplerParams** out_params);
@@ -453,8 +469,9 @@ void litert_lm_speculative_decoding_config_delete(
 // `kLiteRtLmSpeculativeDecodingModeAdaptive` load the speculative decoding
 // drafter (e.g. MTP) when the engine is created. On a session of an engine
 // whose mode is `kLiteRtLmSpeculativeDecodingModeOff`, they load the drafter
-// lazily on the first request that needs it (CPU and GPU only; the NPU backend
-// decodes without speculation).
+// lazily on the first request that needs it (CPU and GPU only; the Artisan GPU
+// backend requires enabling speculative decoding on the engine settings, and
+// the NPU backend decodes without speculation).
 //
 // @param config The config to modify.
 // @param mode The speculative decoding mode.
@@ -481,8 +498,8 @@ LiteRtLmStatusCode litert_lm_speculative_decoding_config_set_mode(
 // acceptable price for speed; c = 1 accepts every drafted token.
 //
 // If unset, the session inherits the engine's lenience, and the engine's
-// lenience defaults to 0. The NPU backend does not support lenience: it logs a
-// warning and stays exact.
+// lenience defaults to 0. The NPU and Artisan GPU backends do not support
+// lenience: they log a warning and stay exact.
 //
 // @param config The config to modify.
 // @param lenience The lenience factor, in [0, 1].
@@ -515,6 +532,11 @@ LiteRtLmStatusCode litert_lm_session_config_set_speculative_decoding_config(
     const LiteRtLmSpeculativeDecodingConfig* speculative_decoding_config);
 
 // Sets the sampler parameters for this session config.
+//
+// The sampler type, if not `kLiteRtLmSamplerTypeUnspecified`, and the fields
+// set on `sampler_params` override the model's default sampler parameters;
+// the rest keep the model's defaults (see `litert_lm_sampler_params_create`).
+//
 // @param config The config to modify.
 // @param sampler_params The sampler parameters to use.
 // @return kLiteRtLmStatusOk on success, or kLiteRtLmStatusInvalidArgument if
@@ -522,6 +544,8 @@ LiteRtLmStatusCode litert_lm_session_config_set_speculative_decoding_config(
 //
 // Added in version 0.1.0.
 // Changed in version 1.0.0: returns a status code instead of void.
+// Changed in version 1.2.0: fields that are not set keep the model's defaults
+// instead of overriding them with zero.
 LITERT_LM_C_API_EXPORT
 LiteRtLmStatusCode litert_lm_session_config_set_sampler_params(
     LiteRtLmSessionConfig* config, const LiteRtLmSamplerParams* sampler_params);
